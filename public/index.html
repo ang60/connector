@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PowerBI Google Sheets Connector</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .auth-section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f9f9f9;
+        }
+        .btn {
+            background-color: #4285f4;
+            color: white;
+            padding: 12px 24px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+            text-decoration: none;
+            display: inline-block;
+            margin: 10px 5px;
+        }
+        .btn:hover {
+            background-color: #357abd;
+        }
+        .btn-success {
+            background-color: #34a853;
+        }
+        .btn-success:hover {
+            background-color: #2d8f47;
+        }
+        .token-display {
+            background-color: #f0f0f0;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 10px 0;
+            word-break: break-all;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+        }
+        .status.success {
+            background-color: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .status.error {
+            background-color: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        .status.info {
+            background-color: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+        .api-section {
+            margin-top: 30px;
+        }
+        .endpoint {
+            background-color: #f8f9fa;
+            padding: 10px;
+            border-left: 4px solid #007bff;
+            margin: 10px 0;
+        }
+        .endpoint h4 {
+            margin: 0 0 5px 0;
+            color: #007bff;
+        }
+        .endpoint code {
+            background-color: #e9ecef;
+            padding: 2px 4px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔗 PowerBI Google Sheets Connector</h1>
+        
+        <div class="auth-section">
+            <h2>🔐 Authentication</h2>
+            <p>To use this connector with PowerBI, you need to authenticate with Google first.</p>
+            
+            <div id="auth-status" class="status info">
+                Checking authentication status...
+            </div>
+            
+            <div id="auth-buttons">
+                <a href="/auth/google" class="btn">🔑 Sign in with Google</a>
+                <button onclick="checkAuthStatus()" class="btn btn-success">🔄 Refresh Status</button>
+            </div>
+            
+            <div id="token-section" style="display: none;">
+                <h3>🎫 Your JWT Token</h3>
+                <p>Use this token in PowerBI to connect to Google Sheets:</p>
+                <div id="jwt-token" class="token-display"></div>
+                <button onclick="copyToken()" class="btn">📋 Copy Token</button>
+                <button onclick="testConnection()" class="btn btn-success">🧪 Test Connection</button>
+            </div>
+        </div>
+
+        <div class="api-section">
+            <h2>📊 API Endpoints</h2>
+            <p>Use these endpoints in PowerBI with your JWT token:</p>
+            
+            <div class="endpoint">
+                <h4>Test Connection</h4>
+                <code>GET /google-sheets/test</code>
+                <p>Verify that your authentication is working.</p>
+            </div>
+            
+            <div class="endpoint">
+                <h4>Get User's Spreadsheets</h4>
+                <code>GET /google-sheets/spreadsheets</code>
+                <p>List all Google Sheets accessible to your account.</p>
+            </div>
+            
+            <div class="endpoint">
+                <h4>Get Sheet Data</h4>
+                <code>POST /google-sheets/data</code>
+                <p>Get data from a specific range in a spreadsheet.</p>
+                <pre>{
+  "spreadsheetId": "your_spreadsheet_id",
+  "range": "Sheet1!A1:D10"
+}</pre>
+            </div>
+            
+            <div class="endpoint">
+                <h4>Get All Sheet Data</h4>
+                <code>POST /google-sheets/sheet-data</code>
+                <p>Get all data from a specific sheet.</p>
+                <pre>{
+  "spreadsheetId": "your_spreadsheet_id",
+  "sheetName": "Sheet1"
+}</pre>
+            </div>
+        </div>
+
+        <div class="api-section">
+            <h2>🔧 PowerBI Integration</h2>
+            <p>To connect PowerBI to this connector:</p>
+            <ol>
+                <li>In PowerBI Desktop, go to <strong>Get Data</strong> → <strong>Web</strong></li>
+                <li>Enter one of the API endpoints above</li>
+                <li>Set the HTTP request header: <code>Authorization: Bearer YOUR_JWT_TOKEN</code></li>
+                <li>For POST requests, set the request body to JSON format</li>
+                <li>PowerBI will prompt for authentication - use your JWT token</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        let jwtToken = '';
+
+        // Check authentication status on page load
+        window.onload = function() {
+            checkAuthStatus();
+        };
+
+        async function checkAuthStatus() {
+            const statusDiv = document.getElementById('auth-status');
+            const tokenSection = document.getElementById('token-section');
+            
+            try {
+                // Check if user is authenticated by looking for JWT token in cookies
+                const response = await fetch('/auth/status', {
+                    credentials: 'include'
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.authenticated) {
+                        jwtToken = data.token;
+                        statusDiv.className = 'status success';
+                        statusDiv.innerHTML = '✅ You are authenticated! You can now use the connector with PowerBI.';
+                        tokenSection.style.display = 'block';
+                        document.getElementById('jwt-token').textContent = jwtToken;
+                    } else {
+                        statusDiv.className = 'status info';
+                        statusDiv.innerHTML = 'ℹ️ Please sign in with Google to use the connector.';
+                        tokenSection.style.display = 'none';
+                    }
+                } else {
+                    throw new Error('Failed to check authentication status');
+                }
+            } catch (error) {
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML = '❌ Error checking authentication status. Please try again.';
+                tokenSection.style.display = 'none';
+            }
+        }
+
+        function copyToken() {
+            navigator.clipboard.writeText(jwtToken).then(function() {
+                alert('JWT token copied to clipboard!');
+            }, function(err) {
+                console.error('Could not copy text: ', err);
+            });
+        }
+
+        async function testConnection() {
+            if (!jwtToken) {
+                alert('Please authenticate first!');
+                return;
+            }
+
+            try {
+                const response = await fetch('/google-sheets/test', {
+                    headers: {
+                        'Authorization': `Bearer ${jwtToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    alert(`✅ Connection successful!\n\nStatus: ${data.status}\nMessage: ${data.message}\nUser: ${data.user}`);
+                } else {
+                    alert(`❌ Connection failed: ${data.message || 'Unknown error'}`);
+                }
+            } catch (error) {
+                alert(`❌ Error testing connection: ${error.message}`);
+            }
+        }
+    </script>
+</body>
+</html>
